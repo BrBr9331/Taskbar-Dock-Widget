@@ -159,22 +159,51 @@ def hide_lyric_for_idle(h):
     user32.SetLayeredWindowAttributes(h, 0x00000000, 0, LWA_ALPHA)
 
 
-def is_qqmusic_running():
+def get_qqmusic_pid():
+    """找到 QQ 音乐主进程 PID，没有则返回 0"""
     snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
     if not snap or snap == ctypes.c_void_p(-1).value:
-        return True
+        return 0
     try:
         pe = PROCESSENTRY32W()
         pe.dwSize = ctypes.sizeof(PROCESSENTRY32W)
         ok = kernel32.Process32FirstW(snap, ctypes.byref(pe))
         while ok:
             name = pe.szExeFile.lower()
-            if name.startswith("qqmusic") and not any(x in name for x in ("service", "svr", "agent", "external", "update")):
-                return True
+            if name.startswith("qqmusic") and not any(
+                x in name for x in ("service", "svr", "agent", "external", "update")
+            ):
+                return int(pe.th32ProcessID)
             ok = kernel32.Process32NextW(snap, ctypes.byref(pe))
-        return False
+        return 0
     finally:
         kernel32.CloseHandle(snap)
+
+
+def is_qqmusic_running():
+    return get_qqmusic_pid() != 0
+
+
+LYRIC_EXE = r"C:\Program Files\WindowsTaskbarLyrics\WindowsTaskbarLyrics.exe"
+
+
+def restart_lyrics_program():
+    """QQ 音乐重启后，原歌词程序的 SMTC 会话已失效，需要整程序重启重新订阅"""
+    import subprocess
+    try:
+        subprocess.run(["taskkill", "/IM", "WindowsTaskbarLyrics.exe", "/F"],
+                       creationflags=0x08000000, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=5)
+    except Exception:
+        pass
+    time.sleep(0.4)
+    try:
+        subprocess.Popen([LYRIC_EXE], creationflags=0x00000008 | 0x00000200,
+                         close_fds=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        log("已重启歌词程序以重新订阅 SMTC")
+    except Exception as e:
+        log(f"重启歌词程序失败: {e}")
 
 
 def main():
@@ -228,12 +257,28 @@ def main():
     last_hwnd = h
     last_check = 0.0
     last_alpha = 0.0
-    qq_running = True
+    qq_pid = get_qqmusic_pid()
+    qq_running = qq_pid != 0
+    qq_stale = False
 
     while True:
         now = time.time()
         if now - last_check >= 0.5:
-            qq_running = is_qqmusic_running()
+            new_pid = get_qqmusic_pid()
+            if new_pid != qq_pid:
+                if qq_pid and new_pid:
+                    log(f"QQ音乐进程变化 {qq_pid}->{new_pid}，重启歌词程序")
+                    restart_lyrics_program()
+                    last_hwnd = 0
+                elif qq_pid and not new_pid:
+                    qq_stale = True
+                elif new_pid and qq_stale:
+                    log(f"QQ音乐重新启动 pid={new_pid}，重启歌词程序")
+                    restart_lyrics_program()
+                    last_hwnd = 0
+                    qq_stale = False
+                qq_pid = new_pid
+            qq_running = new_pid != 0
             last_check = now
 
         tray_now = user32.FindWindowW("Shell_TrayWnd", None)

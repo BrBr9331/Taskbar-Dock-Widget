@@ -130,6 +130,14 @@ user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctyp
 user32.SetWindowPos.restype = wintypes.BOOL
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+
+WinEventProc = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
+                                  wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
+user32.SetWinEventHook.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.HMODULE, WinEventProc,
+                                   wintypes.DWORD, wintypes.DWORD, wintypes.DWORD]
+user32.SetWinEventHook.restype = wintypes.HANDLE
+user32.UnhookWinEvent.argtypes = [wintypes.HANDLE]
+user32.UnhookWinEvent.restype = wintypes.BOOL
 kernel32.GetSystemTimes.argtypes = [ctypes.POINTER(FILETIME), ctypes.POINTER(FILETIME), ctypes.POINTER(FILETIME)]
 kernel32.GetSystemTimes.restype = wintypes.BOOL
 
@@ -308,7 +316,18 @@ class StatusOverlay:
         self._gpu_temp = None
         self._x1 = 4
         self._x2 = 4
+        self._need_top = False
+        self._hooks = []
         self._create_window()
+        self._event_proc = WinEventProc(self._on_win_event)
+        # 前台切换 / 新窗口显示（托盘弹出、任务栏缩略图等）时立即重新置顶
+        for ev in (0x0003, 0x8002, 0x0006):
+            hk = user32.SetWinEventHook(ev, ev, None, self._event_proc, 0, 0, 2)
+            if hk:
+                self._hooks.append(hk)
+
+    def _on_win_event(self, hook, event, hwnd, id_obj, id_child, thread, ev_time):
+        self._need_top = True
 
     # ---------- 窗口 ----------
     def _wndproc(self, hwnd, msg, wparam, lparam):
@@ -512,6 +531,9 @@ class StatusOverlay:
             self.visible = False
 
     def step(self, now, target):
+        if self._need_top:
+            self._need_top = False
+            self.bring_to_top()
         x, y, w, h = target
         if (w, h) != (self.W, self.H):
             self.resize(w, h)
