@@ -1,0 +1,13 @@
+Taskbar-Dock-Widget
+Copyright 2026 BrBr9331
+
+This repository contains original code only. It does not include or
+redistribute any third-party source code, binaries, fonts, SDKs or drivers.
+
+At runtime it interoperates with separately installed software (for example
+windows-taskbar-lyrics and vendor graphics drivers). Those components remain
+the property of their respective owners. This project is unofficial and is
+not affiliated with, sponsored by, or endorsed by Tencent, AMD, or any
+upstream project.
+
+All trademarks are the property of their respective owners.
