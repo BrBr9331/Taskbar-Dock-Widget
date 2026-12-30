@@ -20,6 +20,10 @@ GPU  8% 49℃
 
 ## 效果展示
 
+动图演示（状态每 2 秒刷新，歌词由 QQ 音乐播放驱动）：
+
+![演示动图](docs/demo.gif)
+
 任务栏右侧：歌词在左，CPU/GPU 状态块紧挨托盘：
 
 ![任务栏效果](docs/screenshot-taskbar.png)
