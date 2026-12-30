@@ -252,6 +252,7 @@ def main():
                 if h and lyric_t:
                     full_apply(h, lyric_t)
                     last_hwnd = h
+                overlay.bring_to_top()
             if h and lyric_t:
                 want = (lyric_t[0], lyric_t[1], lyric_t[0] + lyric_t[2], lyric_t[1] + lyric_t[3])
                 if h != last_hwnd or rect(h) != want:

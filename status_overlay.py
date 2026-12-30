@@ -528,6 +528,12 @@ class StatusOverlay:
             self._sample(mono)
             self._draw()
             self._update(x, y)
+            self.bring_to_top()
+
+    def bring_to_top(self):
+        """把状态块重新提到顶层，防止被后出现的 topmost 窗口压住"""
+        if self.visible:
+            user32.SetWindowPos(self.hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
 
     def pump(self):
         msg = MSG()
