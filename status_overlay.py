@@ -446,18 +446,18 @@ class StatusOverlay:
         cu, ct, gu, gt = self._values()
         M, P = self.LABEL_COLOR, self.VALUE_COLOR
 
-        def vcol(v):
-            return M if (v is not None and v >= 90) else P
+        def vcol(v, limit):
+            return M if (v is not None and v >= limit) else P
 
         # 利用率右对齐到固定槽位终点：温度位置恒定，且数值到温度的间距保持紧凑
         x_cu = self._util_x + self._util_slot - self._measure(cu, self._font)
         x_gu = self._util_x + self._util_slot - self._measure(gu, self._font)
         self._draw_text("CPU", self._x0, y1, M)
-        self._draw_text(cu, x_cu, y1, vcol(self._cpu_util))
-        self._draw_text(ct, self._temp_x, y1, vcol(self._cpu_temp))
+        self._draw_text(cu, x_cu, y1, vcol(self._cpu_util, 60))
+        self._draw_text(ct, self._temp_x, y1, vcol(self._cpu_temp, 80))
         self._draw_text("GPU", self._x0, y2, M)
-        self._draw_text(gu, x_gu, y2, vcol(self._gpu_util))
-        self._draw_text(gt, self._temp_x, y2, vcol(self._gpu_temp))
+        self._draw_text(gu, x_gu, y2, vcol(self._gpu_util, 60))
+        self._draw_text(gt, self._temp_x, y2, vcol(self._gpu_temp, 80))
 
         arr = (ctypes.c_ubyte * size).from_address(self._dib_ptr.value)
         for i in range(0, size, 4):
