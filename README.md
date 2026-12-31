@@ -80,6 +80,7 @@ Taskbar-Dock-Widget/
 ├── lyric_dock.py       # 歌词窗口吸附/穿透/模式切换
 ├── status_overlay.py   # 右侧 CPU/GPU 状态块
 ├── start_dock.bat      # 双击启动（便携路径）
+├── watchdog.vbs        # 看门狗：守护 lyric_dock.py，异常退出后自动拉起
 ├── deploy.ps1          # 部署到 %LOCALAPPDATA%\LyricDock（可选注册自启）
 ├── README.md
 ├── NOTICE              # 版权与免责声明
@@ -110,14 +111,15 @@ powershell -ExecutionPolicy Bypass -File .\deploy.ps1 -RegisterAutostart
 - `--width 266`：歌词窗口宽度（以任务栏高度 40px 为基准）
 - 不带 `--watch`：只应用一次后退出
 
-手工添加自启项（当前用户）：
+手工添加自启项（当前用户，使用看门狗守护）：
 
 ```powershell
-$py = (Get-Command pythonw).Source
-$script = "$env:LOCALAPPDATA\LyricDock\lyric_dock.py"
+$vbs = "$env:LOCALAPPDATA\LyricDock\watchdog.vbs"
 Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "LyricDock" `
-  -Value "`"$py`" `"$script`" --wait 300 --watch"
+  -Value "`"$env:SystemRoot\System32\wscript.exe`" `"$vbs`""
 ```
+
+`watchdog.vbs` 会隐藏运行 `pythonw lyric_dock.py --wait 300 --watch`，如果进程退出会自动重新拉起，并把退出码记录到 `watchdog.log`；`lyric_dock.py` 的 stderr 记录在 `dock_stderr.log`，异常堆栈记录在 `dock.log`。
 
 ## 工作原理
 

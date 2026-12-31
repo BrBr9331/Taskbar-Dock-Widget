@@ -23,6 +23,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+# pythonw 没有控制台，把 stderr/stdout 重定向到文件，避免回调异常/退出信息丢失
+try:
+    if sys.stderr is None:
+        sys.stderr = open(os.path.join(HERE, "dock_stderr.log"), "a", encoding="utf-8", buffering=1)
+    if sys.stdout is None:
+        sys.stdout = sys.stderr
+except Exception:
+    pass
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 try:
@@ -222,6 +231,7 @@ def restart_lyrics_program():
 
 
 def main():
+    log(f"启动 pid={os.getpid()} argv={' '.join(sys.argv[1:])}")
     do_watch = "--watch" in sys.argv
     wait = 0
     if "--wait" in sys.argv:
