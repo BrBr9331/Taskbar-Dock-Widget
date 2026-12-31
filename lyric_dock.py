@@ -211,6 +211,62 @@ def is_qqmusic_running():
 LYRIC_EXE = r"C:\Program Files\WindowsTaskbarLyrics\WindowsTaskbarLyrics.exe"
 
 
+def get_qq_window_song():
+    """从 QQ 音乐窗口标题取当前歌名（形如 "青花 - 周传雄   "），拿不到返回 ''"""
+    titles = []
+
+    def _cb(h, l):
+        if user32.IsWindowVisible(h):
+            try:
+                cn = cls(h)
+                if cn == "TXGuiFoundation":
+                    n = user32.GetWindowTextLengthW(h)
+                    buf = ctypes.create_unicode_buffer(n + 1)
+                    user32.GetWindowTextW(h, buf, n + 1)
+                    t = buf.value.strip()
+                    if t and " - " in t:
+                        titles.append(t)
+            except Exception:
+                pass
+        return True
+
+    try:
+        user32.EnumWindows(P(_cb), 0)
+    except Exception:
+        return ""
+    if not titles:
+        return ""
+    return titles[0].split(" - ", 1)[0].strip()
+
+
+def get_lyrics_logged_song():
+    """读任务栏歌词程序最新日志里最后记录的曲目名；拿不到返回 ''"""
+    appdata = os.environ.get("LOCALAPPDATA", "")
+    log_dir = os.path.join(appdata, "Temp", "QQMusicLyric", "logs")
+    try:
+        files = [os.path.join(log_dir, f) for f in os.listdir(log_dir) if f.endswith(".log")]
+        if not files:
+            return ""
+        latest = max(files, key=os.path.getmtime)
+        with open(latest, "rb") as f:
+            try:
+                f.seek(-65536, os.SEEK_END)
+            except Exception:
+                f.seek(0)
+            data = f.read().decode("utf-8", "ignore")
+        song = ""
+        marker = "[smtc] QQ Music track: "
+        for line in data.splitlines():
+            i = line.find(marker)
+            if i >= 0:
+                rest = line[i + len(marker):]
+                if " - " in rest:
+                    song = rest.split(" - ", 1)[0].strip()
+        return song
+    except Exception:
+        return ""
+
+
 def restart_lyrics_program():
     """QQ 音乐重启后，原歌词程序的 SMTC 会话已失效，需要整程序重启重新订阅"""
     import subprocess
@@ -285,6 +341,9 @@ def main():
     qq_pid = get_qqmusic_pid()
     qq_running = qq_pid != 0
     qq_stale = False
+    last_lyric_check = 0.0
+    last_lyric_restart = 0.0
+    lyric_stale_count = 0
 
     while True:
         try:
@@ -306,6 +365,23 @@ def main():
                     qq_pid = new_pid
                 qq_running = new_pid != 0
                 last_check = now
+
+            # 歌词程序偶发卡在旧曲目（界面显示"暂无歌词"）：发现曲目与 QQ 窗口标题不一致持续 ~9 秒则重启它
+            if qq_running and now - last_lyric_check >= 3.0:
+                last_lyric_check = now
+                if now - last_lyric_restart > 30.0:
+                    ui_song = get_qq_window_song()
+                    log_song = get_lyrics_logged_song()
+                    if ui_song and log_song and not (ui_song in log_song or log_song in ui_song):
+                        lyric_stale_count += 1
+                        if lyric_stale_count >= 3:
+                            log(f"歌词程序曲目滞后（QQ={ui_song} 日志={log_song}），重启歌词程序")
+                            restart_lyrics_program()
+                            last_hwnd = 0
+                            last_lyric_restart = now
+                            lyric_stale_count = 0
+                    else:
+                        lyric_stale_count = 0
 
             tray_now = user32.FindWindowW("Shell_TrayWnd", None)
             h = find_lyric(tray_now) if tray_now else 0
