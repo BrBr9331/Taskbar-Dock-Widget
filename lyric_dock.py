@@ -117,11 +117,14 @@ def find_child(tray, name):
     return 0
 
 
+_LAST_TRAY_RIGHT = [None]
+
+
 def compute_targets(base_w):
     """返回 (歌词窗口目标, 状态浮层目标)。
 
     任务栏右侧布局（从右向左）：
-      托盘 | 4px 边距 | 状态块(内存/网速，永远显示) | 8px 间隙 | 歌词窗口
+      托盘 | 4px 边距 | 状态块 | 8px 间隙 | 歌词窗口
     """
     tray = user32.FindWindowW("Shell_TrayWnd", None)
     if not tray:
@@ -129,7 +132,18 @@ def compute_targets(base_w):
     L, T, R, B = rect(tray)
     th = B - T
     tray_notify = find_child(tray, "TrayNotifyWnd")
-    right_ref = rect(tray_notify)[0] if tray_notify else R
+    right_ref = 0
+    if tray_notify:
+        tr = rect(tray_notify)
+        if tr[0] > L and R - tr[0] < 800:
+            right_ref = tr[0]
+    if right_ref:
+        _LAST_TRAY_RIGHT[0] = right_ref
+    else:
+        # 任务栏悬停预览等瞬间可能枚举不到托盘窗口：沿用上次的托盘左边界，
+        # 绝不回退到屏幕右边缘（那会把状态块推到时钟/日期上）
+        right_ref = _LAST_TRAY_RIGHT[0] or (R - int(round(266 * th / BASE_H)))
+        _LAST_TRAY_RIGHT[0] = right_ref
     scale = th / BASE_H
     right_edge = right_ref - MARGIN
     h = int(round(BASE_HGT * scale))
