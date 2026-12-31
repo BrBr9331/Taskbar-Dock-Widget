@@ -16,6 +16,7 @@ import ctypes
 import os
 import sys
 import time
+import traceback
 from ctypes import wintypes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -276,67 +277,86 @@ def main():
     qq_stale = False
 
     while True:
-        now = time.time()
-        if now - last_check >= 0.5:
-            new_pid = get_qqmusic_pid()
-            if new_pid != qq_pid:
-                if qq_pid and new_pid:
-                    log(f"QQ音乐进程变化 {qq_pid}->{new_pid}，重启歌词程序")
-                    restart_lyrics_program()
+        try:
+            now = time.time()
+            if now - last_check >= 0.5:
+                new_pid = get_qqmusic_pid()
+                if new_pid != qq_pid:
+                    if qq_pid and new_pid:
+                        log(f"QQ音乐进程变化 {qq_pid}->{new_pid}，重启歌词程序")
+                        restart_lyrics_program()
+                        last_hwnd = 0
+                    elif qq_pid and not new_pid:
+                        qq_stale = True
+                    elif new_pid and qq_stale:
+                        log(f"QQ音乐重新启动 pid={new_pid}，重启歌词程序")
+                        restart_lyrics_program()
+                        last_hwnd = 0
+                        qq_stale = False
+                    qq_pid = new_pid
+                qq_running = new_pid != 0
+                last_check = now
+
+            tray_now = user32.FindWindowW("Shell_TrayWnd", None)
+            h = find_lyric(tray_now) if tray_now else 0
+            lyric_t, status_t = compute_targets(base_w) if tray_now else (None, None)
+
+            # 状态窗口若因资源管理器重建而销毁，自动重建
+            if not user32.IsWindow(overlay.hwnd):
+                log("状态窗口已失效，重新创建")
+                overlay = StatusOverlay()
+                if status_t:
+                    overlay.show(status_t)
+
+            # 状态块永远显示在最右边
+            if status_t:
+                overlay.step(now, status_t)
+
+            if qq_running:
+                if mode != "lyric":
+                    log("切回歌词模式")
+                    mode = "lyric"
                     last_hwnd = 0
-                elif qq_pid and not new_pid:
-                    qq_stale = True
-                elif new_pid and qq_stale:
-                    log(f"QQ音乐重新启动 pid={new_pid}，重启歌词程序")
-                    restart_lyrics_program()
-                    last_hwnd = 0
-                    qq_stale = False
-                qq_pid = new_pid
-            qq_running = new_pid != 0
-            last_check = now
-
-        tray_now = user32.FindWindowW("Shell_TrayWnd", None)
-        h = find_lyric(tray_now) if tray_now else 0
-        lyric_t, status_t = compute_targets(base_w) if tray_now else (None, None)
-
-        # 状态块永远显示在最右边
-        if status_t:
-            overlay.step(now, status_t)
-
-        if qq_running:
-            if mode != "lyric":
-                log("切回歌词模式")
-                mode = "lyric"
-                last_hwnd = 0
+                    if h and lyric_t:
+                        full_apply(h, lyric_t)
+                        last_hwnd = h
+                    overlay.bring_to_top()
                 if h and lyric_t:
-                    full_apply(h, lyric_t)
-                    last_hwnd = h
-                overlay.bring_to_top()
-            if h and lyric_t:
-                want = (lyric_t[0], lyric_t[1], lyric_t[0] + lyric_t[2], lyric_t[1] + lyric_t[3])
-                if h != last_hwnd or rect(h) != want:
-                    full_apply(h, lyric_t)
-                    log(f"歌词窗口校正 hwnd={h} -> {rect(h)}")
-                    last_hwnd = h
-        else:
-            if mode != "idle":
-                log("进入空闲模式（仅显示状态）")
-                mode = "idle"
-                last_hwnd = 0
-                last_alpha = 0.0
-            if h:
-                if h != last_hwnd or now - last_alpha >= 1.0:
-                    hide_lyric_for_idle(h)
-                    last_hwnd = h
-                    last_alpha = now
-                if lyric_t:
                     want = (lyric_t[0], lyric_t[1], lyric_t[0] + lyric_t[2], lyric_t[1] + lyric_t[3])
-                    if rect(h) != want:
-                        user32.SetWindowPos(h, 0, lyric_t[0], lyric_t[1], lyric_t[2], lyric_t[3], SWP)
+                    if h != last_hwnd or rect(h) != want:
+                        full_apply(h, lyric_t)
+                        log(f"歌词窗口校正 hwnd={h} -> {rect(h)}")
+                        last_hwnd = h
+            else:
+                if mode != "idle":
+                    log("进入空闲模式（仅显示状态）")
+                    mode = "idle"
+                    last_hwnd = 0
+                    last_alpha = 0.0
+                if h:
+                    if h != last_hwnd or now - last_alpha >= 1.0:
+                        hide_lyric_for_idle(h)
+                        last_hwnd = h
+                        last_alpha = now
+                    if lyric_t:
+                        want = (lyric_t[0], lyric_t[1], lyric_t[0] + lyric_t[2], lyric_t[1] + lyric_t[3])
+                        if rect(h) != want:
+                            user32.SetWindowPos(h, 0, lyric_t[0], lyric_t[1], lyric_t[2], lyric_t[3], SWP)
 
-        overlay.pump()
+            overlay.pump()
+        except Exception:
+            log("主循环异常:\n" + traceback.format_exc())
+            time.sleep(1)
         time.sleep(0.04)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    while True:
+        try:
+            rc = main()
+            sys.exit(rc)
+        except SystemExit:
+            raise
+        except Exception:
+            log("main 异常:\n" + traceback.format_exc())
+            time.sleep(2)
