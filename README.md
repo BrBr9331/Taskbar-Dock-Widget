@@ -127,7 +127,7 @@ Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "Ly
   - 歌词窗口设置 `WS_EX_LAYERED | WS_EX_TRANSPARENT` + 纯黑颜色键实现透明穿透；QQ 音乐未运行时整窗 alpha 置 0。
   - 每 0.5 秒检测 QQ 音乐进程，切换歌词 / 仅状态模式；窗口被程序重排时自动拉回目标位置。
 - `status_overlay.py`
-  - 独立分层窗口（`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`），`UpdateLayeredWindow` 绘制。
+  - 作为任务栏 `Shell_TrayWnd` 的子窗口（`WS_CHILD | WS_EX_LAYERED | WS_EX_TRANSPARENT`）创建，用 `UpdateLayeredWindow` 绘制；与歌词窗口处于同一显示层级，任务栏缩略图/托盘弹窗出现时不会被压掉，同时保持鼠标穿透。
   - `GetSystemTimes` + `atiadlxx.dll` ADL2 PMLog 采样，固定列布局绘制两行。
 
 ## 卸载

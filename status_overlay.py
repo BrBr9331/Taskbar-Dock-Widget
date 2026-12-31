@@ -287,7 +287,7 @@ class _CpuTimes:
 
 
 class StatusOverlay:
-    CLASS_NAME = "LyricDockStatusOverlay"
+    CLASS_NAME = "TaskbarDockStatus"
     LABEL_COLOR = 0xFF7FFF
     VALUE_COLOR = 0xFFD7FF
 
@@ -347,10 +347,19 @@ class StatusOverlay:
             err = ctypes.get_last_error()
             if err not in (0, 1410):
                 raise OSError(f"RegisterClassExW failed: {err}")
-        exstyle = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
-        self.hwnd = user32.CreateWindowExW(exstyle, self.CLASS_NAME, "LyricDockStatus",
-                                           WS_POPUP, -10000, -10000, self.W, self.H,
-                                           None, None, hinst, None)
+        tray = user32.FindWindowW("Shell_TrayWnd", None)
+        if tray:
+            # 作为任务栏子窗口：与歌词窗口同一显示层级，不受任务栏缩略图/弹出面板的顶层窗口影响
+            exstyle = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+            style = 0x40000000  # WS_CHILD
+            parent = tray
+        else:
+            exstyle = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+            style = WS_POPUP
+            parent = None
+        self.hwnd = user32.CreateWindowExW(exstyle, self.CLASS_NAME, "TaskbarDockStatus",
+                                           style, 0, 0, self.W, self.H,
+                                           parent, None, hinst, None)
         if not self.hwnd:
             raise OSError(f"CreateWindowExW failed: {ctypes.get_last_error()}")
         self._create_resources()
@@ -510,10 +519,12 @@ class StatusOverlay:
         self._last_sample = now
         self._draw()
         self._update(x, y)
-        user32.SetWindowPos(self.hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+        # HWND_TOP(0)：在任务栏子窗口里排到最上面
+        user32.SetWindowPos(self.hwnd, 0, x, y, w, h, 0x0010)
         if not self.visible:
             user32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
             self.visible = True
+        self.bring_to_top()
 
     def resize(self, w, h):
         if self._memdc:
@@ -553,9 +564,9 @@ class StatusOverlay:
             self.bring_to_top()
 
     def bring_to_top(self):
-        """把状态块重新提到顶层，防止被后出现的 topmost 窗口压住"""
+        """在任务栏的子窗口层级中排到最前（不再依赖 topmost 桌面层级）"""
         if self.visible:
-            user32.SetWindowPos(self.hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+            user32.SetWindowPos(self.hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
 
     def pump(self):
         msg = MSG()
